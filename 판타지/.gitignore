@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+data/*.db
+data/exports/*
+.vscode/
+*.egg-info/
+dist/
+build/
+.claude/
+nul

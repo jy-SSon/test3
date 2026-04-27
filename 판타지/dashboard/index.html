@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>에테르의 뿌리 — Dashboard v3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Noto+Serif+KR:wght@400;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config={darkMode:'class',theme:{extend:{
+  colors:{
+    bg:'#08080f',card:'#0f0f1a',card2:'#161625',bdr:'#1e2235',
+    gold:{DEFAULT:'#d4af37',light:'#e8c84a',dark:'#b8960f'},
+    ether:{DEFAULT:'#00d4aa',light:'#33e0be'},
+    slate2:'#26304a',muted:'#8b8fa3',txt:'#e8e6e3',
+  },
+  fontFamily:{serif:['Noto Serif KR','serif'],sans:['Noto Sans KR','sans-serif']},
+}}}
+</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Noto Sans KR',sans-serif;background:#08080f;color:#e8e6e3;overflow:hidden;height:100vh}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:#0f0f1a}::-webkit-scrollbar-thumb{background:#26304a;border-radius:3px}::-webkit-scrollbar-thumb:hover{background:#d4af37}
+.gold-glow{text-shadow:0 0 20px rgba(212,175,55,.3)}
+.card-hover{transition:all .25s}
+.card-hover:hover{transform:translateY(-2px);box-shadow:0 8px 25px rgba(0,0,0,.4),0 0 0 1px rgba(212,175,55,.15)}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeIn .35s ease-out}
+@keyframes pulse-gold{0%,100%{box-shadow:0 0 0 0 rgba(212,175,55,.4)}70%{box-shadow:0 0 0 8px rgba(212,175,55,0)}}
+.pulse-gold{animation:pulse-gold 2s infinite}
+@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+.skeleton{background:linear-gradient(90deg,#0f0f1a 25%,#1e2235 50%,#0f0f1a 75%);background-size:200% 100%;animation:shimmer 1.5s ease-in-out infinite;border-radius:8px}
+@keyframes swatchIn{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
+mark{background:rgba(212,175,55,.25);color:#e8c84a;padding:0 2px;border-radius:2px}
+mark.active{outline:2px solid #d4af37;outline-offset:1px;background:rgba(212,175,55,.45)}
+.sepia-mode{background:#f4ecd8!important;color:#3b2f1e!important}
+.sepia-mode .s-card{background:#ede3cc!important;border-color:#c9b896!important;color:#3b2f1e!important}
+.sepia-mode mark{background:rgba(180,120,30,.25);color:#8b5e14}
+.sepia-mode mark.active{outline-color:#8b5e14;background:rgba(180,120,30,.45)}
+.stat-bar{background:linear-gradient(90deg,#d4af37,#e8c84a);border-radius:4px;height:100%;transition:width .8s ease}
+.ability-bar{background:linear-gradient(90deg,#00d4aa,#33e0be);border-radius:4px;height:100%;transition:width 1s ease}
+.nav-active-bar{position:absolute;left:0;top:50%;transform:translateY(-50%);width:3px;height:60%;background:#d4af37;border-radius:0 3px 3px 0;transition:all .2s}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback,useMemo,createContext,useContext}=React;
+
+/* ═══════════════════ ICONS ═══════════════════ */
+function I({d,size=20,className=''}){
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{d}</svg>;
+}
+const ico={
+  dashboard:<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="4" rx="1"/><rect x="14" y="11" width="7" height="10" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></>,
+  workflow:<><circle cx="5" cy="6" r="3"/><path d="M5 9v6"/><circle cx="19" cy="18" r="3"/><path d="M5 18h6a3 3 0 0 0 3-3V9"/><path d="m15 6-3 3 3 3"/></>,
+  docs:<><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>,
+  users:<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>,
+  palette:<><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="10.5" r="2.5"/><circle cx="8.5" cy="7.5" r="2.5"/><circle cx="6.5" cy="12.5" r="2.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.5-.7 1.5-1.5 0-.4-.1-.7-.4-1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16c3.3 0 6-2.7 6-6 0-5.5-4.5-10-10-10z"/></>,
+  image:<><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></>,
+  book:<><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></>,
+  images:<><path d="M18 22H4a2 2 0 0 1-2-2V6"/><rect x="6" y="2" width="16" height="16" rx="2"/><circle cx="14" cy="8" r="2"/><path d="m22 13.3-3.1-3.1a2 2 0 0 0-2.8 0L10 16"/></>,
+  info:<><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></>,
+  clipboard:<><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></>,
+  crown:<><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M3 20h18"/></>,
+  search:<><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></>,
+  back:<><path d="m15 18-6-6 6-6"/></>,
+  chevDown:<><path d="m6 9 6 6 6-6"/></>,
+  chevRight:<><path d="m9 18 6-6-6-6"/></>,
+  x:<><path d="M18 6 6 18"/><path d="m6 6 12 12"/></>,
+  copy:<><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>,
+  eye:<><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></>,
+  sun:<><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></>,
+  moon:<><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></>,
+  menu:<><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="18" x2="20" y2="18"/></>,
+  check:<><polyline points="20 6 9 17 4 12"/></>,
+  zap:<><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></>,
+  filter:<><polygon points="22 3 2 3 10 12.5 10 19 14 21 14 12.5 22 3"/></>,
+  sort:<><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="m17 16 4 4-4-4"/><path d="M21 20H17V4"/></>,
+  textSize:<><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></>,
+};
+
+/* ═══════════════════ IMAGE MAP ═══════════════════ */
+const IMG={
+  ean:'/output/images/ether_roots/20260420_032950__ean_portrait.png',
+  ella:'/output/images/ether_roots/20260420_032821__ella_portrait.png',
+  malik:'/output/images/ether_roots/20260420_033120__malik_portrait.png',
+  city:'/output/images/ether_roots/20260420_033250__underground_city.png',
+  moss:'/output/images/ether_roots/20260420_033420__mother_moss_cavern.png',
+  waste:'/output/images/ether_roots/20260420_033550__surface_wasteland.png',
+  ether:'/output/images/ether_roots/20260420_033721__ether_energy.png',
+  cover:'/output/images/ether_roots/20260420_033850__book_cover.png',
+};
+const CH_IMG={1:IMG.ean,2:IMG.city,3:IMG.ether,5:IMG.waste,7:IMG.moss,8:IMG.cover};
+const CHAR_IMG={'이안':IMG.ean,'파라':IMG.ella,'헥터':IMG.malik,'노인':null};
+
+/* ═══════════════════ ACTS / STEPS ═══════════════════ */
+const ACTS=[
+  {id:1,name:'제1막',title:'각성하는 에테르',range:[1,8],desc:'데이터 묘지기 이안이 에테르의 진실과 조우하고, 지하 세계의 비밀을 파헤치기 시작한다.'},
+  {id:2,name:'제2막',title:'뿌리의 전쟁',range:[9,17],desc:'검은 기름 연합과의 충돌이 격화되고, 동료들과의 유대와 시련이 교차한다.'},
+  {id:3,name:'제3막',title:'새벽의 귀환',range:[18,25],desc:'최후의 결전과 세계의 재건. 긴 밤이 끝나고 새로운 시대가 열린다.'},
+];
+const STEPS=['기획','세계관','캐릭터','플롯','비주얼','집필','감수','퇴고','이미지','완성'];
+const STEP_DESC=['소설 기획 및 컨셉 설정','세계관 구축 및 설정 문서 작성','캐릭터 프로필 및 관계 설정','플롯 아크 및 이벤트 설계','비주얼 톤앤매너 및 스타일 확정','챕터별 원고 집필','AI 감수 및 일관성 검토','스타일 퇴고 및 최종 교정','삽화 및 표지 이미지 생성','최종 완성 및 내보내기'];
+
+/* ═══════════════════ DESIGN DOCS ═══════════════════ */
+const DESIGN_TABS=[
+  {key:'concept',label:'컨셉',content:`**장르:** 풍자 판타지 · 에코 SF · 반전 디스토피아\n**시대:** 2147년 '긴 밤의 시대'\n**핵심 테마:** 탐욕이 아닌 공존을 선택할 때만 빛나는 지구의 마지막 처방전\n\n세계는 자원 전쟁과 핵 오염으로 지표면이 파괴되었다. 인류는 지하 도시에서 살아가며, '에테르'라는 신비한 에너지와 '어머니 이끼'라는 생물발광 이끼에 의존한다. 주인공 이안은 핵 폐기물 속에서 오염을 먹고 자라는 푸른 수정 이끼를 발견하고, 이것이 세계를 구할 열쇠임을 깨닫는다.`},
+  {key:'world',label:'세계관',content:`**지하 도시 '칼라쿠스':** 거대 자연 동굴 내부에 건설된 다층 구조 도시. 현수교와 케이블로 연결.\n**어머니 이끼:** 동굴 천장을 뒤덮은 생물발광 이끼. 틸-그린 빛을 발산하며 오로라처럼 빛남.\n**에테르 나무:** 동굴 깊은 곳에 뿌리내린 거대한 고대 나무. 푸른 신경망 형태의 에너지를 방출.\n**지표면:** 독성 구름, 산성비, 방사능으로 오염된 황무지. 폐허가 된 도시와 고속도로 잔해.\n**철의 장막:** 성층권의 금박 파편과 방사능 먼지가 87년째 햇빛을 차단.\n**블랙 오일 연합:** 에테르 에너지를 착취하는 군사 조직.`},
+  {key:'ability',label:'능력',content:`**에테르 감응:** 이안의 변이된 신경이 에테르 에너지의 흐름을 시각적으로 인지. 좌측 눈이 푸른빛으로 발광.\n**데이터 해독:** 오래된 AI 코어와 서버 잔해에서 과거 문명의 데이터를 해독하는 능력.\n**이끼 공명:** 어머니 이끼와 교감하여 동굴 내 생태계 정보를 읽는 능력.\n**에테르 조작:** 후반부에 각성. 에테르 에너지를 직접 조작하여 치유, 방어, 통신 가능.\n**기억 복원:** 블랙 오일 연합의 '기억 세금'으로 빼앗긴 기억을 에테르를 통해 복원.`},
+  {key:'character',label:'캐릭터',content:`**이안 (Ian):** 데이터 묘지기. 핵피폭으로 좌측 눈이 푸른빛으로 변이. 에테르 감응 능력 보유.\n**파라 (Fara):** 지도제작단 현장 조사원. 이안의 조력자이자 파트너.\n**노인 학자:** 에테르와 어머니 이끼의 비밀을 아는 멘토. 과거 문명의 생존자.\n**헥터 원수:** 블랙 오일 연합의 사령관. 에테르를 군사적으로 착취하려는 적대자.\n**세라 (이안 어머니):** 기억 세금으로 자아가 해체된 어머니. 이안의 동기 부여.\n**트랑크 대왕:** '황금 돔의 왕'. 과거 세계를 파괴한 풍자적 인물.`},
+  {key:'plot',label:'플롯',content:`**제1막 (1-8장):** 이안이 데이터 묘지에서 에테르를 발견하고, 파라를 만나 지하 세계의 비밀을 탐색. 블랙 오일 연합의 존재를 알게 됨.\n**제2막 (9-17장):** 노인 학자의 인도로 어머니 이끼의 진실에 다가감. 헥터 원수와의 대립 격화. 동료의 희생과 배신.\n**제3막 (18-25장):** 에테르 나무의 각성과 최후의 전투. 탐욕의 상징 블랙 오일 연합 붕괴. 지표면 정화의 시작과 새로운 시대의 개막.`},
+  {key:'chapters',label:'챕터',content:`전체 25장 구성 (단행본 1권)\n\n**제1막: 각성하는 에테르**\n1. 데이터 묘지기 | 2. 살아있는 불빛들 | 3. 에테르의 이끼\n4. 철의 장막 아래 | 5. '평화의 불꽃' 작전 | 6. 기억의 이면\n7. 속삭이는 코드 | 8. 뿌리의 노래\n\n**제2막: 뿌리의 전쟁**\n9-17장: 대립과 시련의 서사\n\n**제3막: 새벽의 귀환**\n18-25장: 최후의 결전과 재건`},
+];
+
+/* ═══════════════════ VISUAL ═══════════════════ */
+const VISUAL={
+  palette:[
+    {name:'Charcoal Deep',hex:'#08080f',desc:'메인 배경'},
+    {name:'Ether Blue',hex:'#00d4aa',desc:'에테르 에너지'},
+    {name:'Deep Gold',hex:'#d4af37',desc:'강조/UI 포인트'},
+    {name:'Moss Teal',hex:'#2dd4a8',desc:'어머니 이끼'},
+    {name:'Slate Gray',hex:'#26304a',desc:'카드/패널'},
+    {name:'Toxic Amber',hex:'#c98a1a',desc:'지표면/경고'},
+    {name:'Blood Rust',hex:'#8b3a3a',desc:'위험/적대'},
+    {name:'Ivory Text',hex:'#e8e6e3',desc:'본문 텍스트'},
+  ],
+  tone:'포스트 아포칼립스 + 생물발광 판타지. 어둡고 무거운 기조 속에서 틸-블루 에테르 빛이 희망을 상징. 대비가 강하고 시네마틱한 분위기.',
+  style:'디지털 매트페인팅 + 컨셉 아트. 영화적 라이팅, 디테일한 환경, 사이파이와 판타지의 교차점.',
+};
+
+/* ═══════════════════ CHAR PROMPTS ═══════════════════ */
+const CHAR_PROMPTS={
+  '이안':{positive:'Full body character portrait of Ean/Ian, pale-skinned young man aged 24, post-apocalyptic underground world 2147. Silver-gray tousled messy hair, heterochromatic eyes: left eye deep sapphire blue mutated from nuclear exposure. Modified dark hazmat suit with glowing blue ether-conductive circuit patches. Cracked aviator goggles on forehead. Underground cavern with bioluminescent teal-green moss. Cinematic dramatic lighting, concept art, dark fantasy, artstation quality.',negative:'cartoon, anime, bright colors, modern clothing, sunshine, cheerful',style:'Digital painting, FLUX model, 1024x1024'},
+  '파라':{positive:'Full body character portrait of Fara, East-Asian young woman aged 22, post-apocalyptic underground world 2147. Straight black hair with luminous teal streak. Sharp dark brown eyes. Reinforced olive-gray field jacket with glowing circuit lines. Leather messenger satchel, fingerless gloves, map fragments in belt. Underground tunnel with pipes, amber lanterns, blue moss glow. Cinematic lighting, concept art, dark fantasy.',negative:'cartoon, anime, bright colors, modern fashion, sunshine',style:'Digital painting, FLUX model, 1024x1024'},
+  '헥터':{positive:'Full body villain portrait of Marshal Hector, tall imposing man late 30s, post-apocalyptic dystopian world 2147. Shaved head with geometric scarification tattoos, cold amber eyes. Heavy militaristic black leather coat with oil-stain motifs, industrial metal buckles. Industrial factory smoke, orange flames. Dark cinematic lighting, villain concept art, intimidating pose.',negative:'friendly, cartoon, bright, cheerful, anime',style:'Digital painting, FLUX model, 1024x1024'},
+};
+
+/* ═══════════════════ API HELPER ═══════════════════ */
+async function api(path){const r=await fetch('/api'+path);if(!r.ok)throw new Error(r.statusText);const t=await r.text();return t?JSON.parse(t):null;}
+
+/* ═══════════════════ HOOKS ═══════════════════ */
+function useCountUp(target,duration=1000){
+  const[v,setV]=useState(0);
+  useEffect(()=>{
+    if(!target)return;
+    let raf;const s=performance.now();
+    const step=now=>{const p=Math.min((now-s)/duration,1);setV(Math.floor(target*p*p));if(p<1)raf=requestAnimationFrame(step)};
+    raf=requestAnimationFrame(step);
+    return()=>cancelAnimationFrame(raf);
+  },[target,duration]);
+  return v;
+}
+
+/* ═══════════════════ DATA CONTEXT ═══════════════════ */
+const DataCtx=createContext();
+function DataProvider({children}){
+  const[data,setData]=useState({project:null,chapters:[],characters:[],world:null,images:[],telemetry:null,sysStats:null,loading:true});
+  useEffect(()=>{(async()=>{
+    try{
+      const ps=await api('/projects');
+      if(ps&&ps.length>0){
+        const p=ps[0];
+        const[chs,chars,w,imgR,tel,ss]=await Promise.all([
+          api(`/projects/${p.id}/chapters`).catch(()=>[]),
+          api(`/projects/${p.id}/characters`).catch(()=>[]),
+          api(`/projects/${p.id}/world`).catch(()=>null),
+          api('/images?project=ether_roots').catch(()=>({images:[]})),
+          api(`/telemetry?project=${p.slug||p.id}`).catch(()=>null),
+          api('/system/stats').catch(()=>null),
+        ]);
+        setData({project:p,chapters:chs||[],characters:chars||[],world:w,images:imgR?.images||[],telemetry:tel,sysStats:ss,loading:false});
+        return;
+      }
+    }catch(e){console.warn('API:',e)}
+    setData(d=>({...d,loading:false}));
+  })()},[]);
+  return <DataCtx.Provider value={data}>{children}</DataCtx.Provider>;
+}
+function useData(){return useContext(DataCtx)}
+
+/* ═══════════════════ NAV CONTEXT ═══════════════════ */
+const NavCtx=createContext();
+function NavProvider({children}){
+  const[page,setPage]=useState('dashboard');
+  const[detail,setDetail]=useState(null);
+  const[history,setHistory]=useState([]);
+  const[sidebarOpen,setSidebarOpen]=useState(false);
+  const go=useCallback((p,d=null)=>{setHistory(h=>[...h,{page,detail}]);setPage(p);setDetail(d);setSidebarOpen(false)},[page,detail]);
+  const back=useCallback(()=>{if(history.length){const prev=history[history.length-1];setHistory(h=>h.slice(0,-1));setPage(prev.page);setDetail(prev.detail)}},[history]);
+  const canBack=history.length>0;
+  return <NavCtx.Provider value={{page,detail,go,back,canBack,sidebarOpen,setSidebarOpen}}>{children}</NavCtx.Provider>;
+}
+function useNav(){return useContext(NavCtx)}
+
+/* ═══════════════════ SMALL COMPONENTS ═══════════════════ */
+function BackBtn(){
+  const{back,canBack}=useNav();
+  if(!canBack)return null;
+  return <button onClick={back} className="flex items-center gap-1.5 text-muted hover:text-gold transition mb-4 text-sm group"><I d={ico.back} size={16} className="group-hover:-translate-x-0.5 transition-transform"/> 뒤로가기</button>;
+}
+function StatCard({label,value,sub,icon,delay=0}){
+  return <div className="bg-card rounded-xl p-4 border border-bdr card-hover fade-in" style={{animationDelay:`${delay}ms`}}>
+    <div className="flex items-center justify-between mb-2"><span className="text-muted text-xs">{label}</span>{icon&&<I d={icon} size={16} className="text-gold"/>}</div>
+    <div className="text-2xl font-bold text-gold gold-glow">{value}</div>
+    {sub&&<div className="text-xs text-muted mt-1">{sub}</div>}
+  </div>;
+}
+function Progress({value,className='',barClass='stat-bar'}){
+  return <div className={`bg-card2 rounded-full h-2.5 overflow-hidden ${className}`}><div className={barClass} style={{width:`${Math.min(100,value)}%`}}/></div>;
+}
+function TabBar({tabs,active,onChange}){
+  return <div className="flex gap-1 bg-card rounded-lg p-1 mb-4 overflow-x-auto">
+    {tabs.map(t=><button key={t.key} onClick={()=>onChange(t.key)} className={`px-4 py-2 rounded-md text-sm whitespace-nowrap transition ${active===t.key?'bg-gold text-bg font-bold':'text-muted hover:text-txt hover:bg-card2'}`}>{t.label}</button>)}
+  </div>;
+}
+function CopyBtn({text,label='복사'}){
+  const[copied,setCopied]=useState(false);
+  const copy=()=>{navigator.clipboard.writeText(text).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),2000)})};
+  return <button onClick={copy} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition ${copied?'bg-green-900/50 text-green-400':'bg-card2 text-muted hover:text-gold hover:bg-card border border-bdr'}`}>
+    <I d={copied?ico.check:ico.copy} size={14}/>{copied?'복사됨!':label}
+  </button>;
+}
+function Skeleton({w='100%',h='20px',className=''}){return <div className={`skeleton ${className}`} style={{width:w,height:h}}/>}
+
+/* ═══════════════════ IMAGE MODAL (Enhanced) ═══════════════════ */
+function ImageModal({image,onClose}){
+  useEffect(()=>{
+    if(!image)return;
+    const h=e=>{if(e.key==='Escape')onClose()};
+    window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);
+  },[image,onClose]);
+  if(!image)return null;
+  const src=typeof image==='string'?image:(image.url||`/output/images/${image.project}/${image.filename}`);
+  const title=typeof image==='string'?'':image.title||image.filename||'';
+  const prompt=typeof image==='string'?'':image.prompt||'';
+  return <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4" onClick={onClose}>
+    <button className="absolute top-4 right-4 text-white/70 hover:text-white z-10" onClick={onClose}><I d={ico.x} size={28}/></button>
+    <div className="flex flex-col items-center gap-4 max-w-4xl w-full" onClick={e=>e.stopPropagation()}>
+      <img src={src} className="max-w-full max-h-[70vh] rounded-lg shadow-2xl"/>
+      {(title||prompt)&&<div className="bg-card rounded-xl p-4 border border-bdr w-full max-w-2xl">
+        {title&&<h4 className="text-sm font-bold text-gold mb-2">{title}</h4>}
+        {prompt&&<><p className="text-xs text-txt/70 font-mono leading-relaxed mb-2">{prompt}</p><CopyBtn text={prompt} label="프롬프트 복사"/></>}
+      </div>}
+    </div>
+  </div>;
+}
+
+/* ═══════════════════ SIDEBAR ═══════════════════ */
+const NAV_ITEMS=[
+  {key:'dashboard',label:'대시보드',icon:ico.dashboard},
+  {key:'workflow',label:'워크플로우',icon:ico.workflow},
+  {key:'docs',label:'설계 문서',icon:ico.docs},
+  {key:'characters',label:'캐릭터 디자인',icon:ico.users},
+  {key:'visual',label:'비주얼 시스템',icon:ico.palette},
+  {key:'cover',label:'표지 디자인',icon:ico.image},
+  {key:'chapters',label:'챕터 뷰어',icon:ico.book},
+  {key:'gallery',label:'이미지 갤러리',icon:ico.images},
+  {key:'guide',label:'이미지 가이드',icon:ico.info},
+  {key:'copyall',label:'전체 복사',icon:ico.clipboard},
+  {key:'final',label:'최종 완성본',icon:ico.crown},
+];
+function Sidebar(){
+  const{page,go,sidebarOpen,setSidebarOpen}=useNav();
+  return <>
+    {sidebarOpen&&<div className="fixed inset-0 bg-black/50 z-30 lg:hidden" onClick={()=>setSidebarOpen(false)}/>}
+    <aside className={`fixed top-0 left-0 h-full w-[260px] bg-card border-r border-bdr z-40 flex flex-col transition-transform duration-300 ${sidebarOpen?'translate-x-0':'-translate-x-full'} lg:translate-x-0`}>
+      <div className="p-5 border-b border-bdr">
+        <h1 className="text-xl font-black"><span className="text-gold gold-glow">Fantasy</span><span className="text-txt">Writer</span></h1>
+        <p className="text-xs text-muted mt-1">에테르의 뿌리 — Dashboard v3</p>
+      </div>
+      <nav className="flex-1 overflow-y-auto py-3 px-2">
+        {NAV_ITEMS.map(it=><button key={it.key} onClick={()=>go(it.key)} className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm mb-0.5 transition ${page===it.key?'bg-gold/10 text-gold font-semibold border border-gold/20':'text-muted hover:text-txt hover:bg-card2'}`}>
+          {page===it.key&&<div className="nav-active-bar"/>}
+          <I d={it.icon} size={18}/>{it.label}
+        </button>)}
+      </nav>
+      <div className="p-4 border-t border-bdr text-center">
+        <span className="text-[10px] text-muted">Powered by AI + React 18</span>
+      </div>
+    </aside>
+  </>;
+}
+
+/* ═══════════════════ SEC 1: DASHBOARD ═══════════════════ */
+function DashboardSection(){
+  const{project,chapters,telemetry,sysStats}=useData();
+  const total=project?.target_chapters||25;
+  const done=chapters.length;
+  const pct=Math.round((done/total)*100);
+  const totalWords=chapters.reduce((s,c)=>s+(c.word_count||c.content?.length||0),0);
+  const animPct=useCountUp(pct,800);
+  const animWords=useCountUp(totalWords,1200);
+  const tokensRaw=sysStats?.system?.tokens_total||telemetry?.totals?.n||0;
+  const costRaw=sysStats?.system?.cost_usd_total||telemetry?.totals?.total_cost||0;
+  const tokensDisplay=tokensRaw>0?`${(tokensRaw/1000000).toFixed(1)}M`:'--';
+  const costDisplay=costRaw>0?`$${costRaw.toFixed(2)}`:'--';
+  return <div className="fade-in space-y-6">
+    <div><h2 className="text-2xl font-bold mb-1">프로젝트 현황</h2><p className="text-muted text-sm">{project?.title||'에테르의 뿌리'} — 전체 진행 상황</p></div>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <StatCard label="전체 진행률" value={`${animPct}%`} sub={`${done}/${total} 챕터`} icon={ico.zap} delay={0}/>
+      <StatCard label="총 글자 수" value={animWords.toLocaleString()} sub={`${chapters.length}개 챕터`} icon={ico.book} delay={80}/>
+      <StatCard label="토큰 사용량" value={tokensDisplay} sub="누적 사용" icon={ico.workflow} delay={160}/>
+      <StatCard label="API 비용" value={costDisplay} sub="누적 비용" icon={ico.crown} delay={240}/>
+    </div>
+    <div className="bg-card rounded-xl p-5 border border-bdr">
+      <div className="flex justify-between mb-2"><span className="text-sm font-medium">전체 진행률</span><span className="text-gold font-bold">{pct}%</span></div>
+      <Progress value={pct}/>
+      <div className="grid grid-cols-3 gap-4 mt-4">
+        {ACTS.map(a=>{
+          const actChs=chapters.filter(c=>c.chapter_number>=a.range[0]&&c.chapter_number<=a.range[1]);
+          const actTotal=a.range[1]-a.range[0]+1;
+          const actPct=Math.round((actChs.length/actTotal)*100);
+          return <div key={a.id} className="bg-card2 rounded-lg p-3 border border-bdr">
+            <div className="flex justify-between mb-1"><span className="text-xs font-medium text-gold">{a.name}</span><span className="text-xs text-muted">{actChs.length}/{actTotal}</span></div>
+            <Progress value={actPct} className="h-1.5"/>
+            <p className="text-[10px] text-muted mt-1.5">{a.title}</p>
+          </div>;
+        })}
+      </div>
+    </div>
+    {chapters.length>0&&<div className="bg-card rounded-xl p-5 border border-bdr">
+      <h3 className="text-sm font-bold text-gold mb-3">최근 집필 챕터</h3>
+      <div className="space-y-2">{chapters.slice(-3).reverse().map(ch=><div key={ch.id} className="flex items-center gap-3 p-2 rounded-lg bg-card2">
+        <span className="w-8 h-8 rounded-lg bg-gold/10 flex items-center justify-center text-xs font-bold text-gold flex-shrink-0">{ch.chapter_number}</span>
+        <div className="flex-1 min-w-0"><p className="text-sm font-medium truncate">{ch.title}</p><p className="text-xs text-muted">{(ch.word_count||ch.content?.length||0).toLocaleString()} 글자</p></div>
+        <span className="text-[10px] px-2 py-0.5 rounded-full bg-gold/10 text-gold">{ch.status||'draft'}</span>
+      </div>)}</div>
+    </div>}
+  </div>;
+}
+
+/* ═══════════════════ SEC 2: WORKFLOW ═══════════════════ */
+function WorkflowSection(){
+  const{chapters,characters,world,images,project}=useData();
+  const computeStep=()=>{
+    const target=project?.target_chapters||25;
+    if(chapters.length>=target)return 9;
+    if(images.length>0&&chapters.length>0)return 8;
+    if(chapters.some(c=>c.status==='reviewed'))return 7;
+    if(chapters.some(c=>c.status==='reviewing'))return 6;
+    if(chapters.length>0)return 5;
+    if(images.length>0)return 4;
+    if(world)return 3;
+    if(characters.length>0)return 2;
+    return 0;
+  };
+  const cur=computeStep();
+  return <div className="fade-in space-y-6">
+    <div><h2 className="text-2xl font-bold mb-1">10단계 워크플로우</h2><p className="text-muted text-sm">기획부터 완성까지</p></div>
+    <div className="bg-card rounded-xl p-6 border border-bdr">
+      <div className="flex items-center gap-0 overflow-x-auto pb-4">
+        {STEPS.map((s,i)=>{const done=i<cur,isCur=i===cur;return <React.Fragment key={i}>
+          <div className="flex flex-col items-center min-w-[72px]">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-all ${isCur?'bg-gold text-bg border-gold pulse-gold scale-110':done?'bg-gold/20 text-gold border-gold/50':'bg-card2 text-muted border-bdr'}`}>{i+1}</div>
+            <span className={`text-xs mt-2 whitespace-nowrap ${isCur?'text-gold font-bold':done?'text-txt':'text-muted'}`}>{s}</span>
+            {isCur&&<span className="text-[10px] text-gold mt-1 bg-gold/10 px-2 py-0.5 rounded-full">진행 중</span>}
+          </div>
+          {i<9&&<div className={`flex-1 h-0.5 min-w-[16px] mt-[-16px] transition-colors ${i<cur?'bg-gold/50':'bg-bdr'}`}/>}
+        </React.Fragment>})}
+      </div>
+    </div>
+    <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      {STEPS.map((s,i)=>{const done=i<cur,isCur=i===cur;return <div key={i} className={`bg-card rounded-lg p-3 border transition-all ${isCur?'border-gold bg-gold/5 shadow-lg shadow-gold/5':'border-bdr'} fade-in`} style={{animationDelay:`${i*50}ms`}}>
+        <div className="flex items-center gap-2 mb-1"><span className={`text-xs font-mono ${done?'text-green-400':isCur?'text-gold':'text-muted'}`}>{done?'[OK]':isCur?'[>>]':'[  ]'}</span><span className={`text-sm font-medium ${isCur?'text-gold':''}`}>{s}</span></div>
+        <p className="text-[10px] text-muted leading-relaxed">{STEP_DESC[i]}</p>
+      </div>})}
+    </div>
+  </div>;
+}
+
+/* ═══════════════════ SEC 3: DESIGN DOCS ═══════════════════ */
+function DocsSection(){
+  const[tab,setTab]=useState('concept');
+  const{world}=useData();
+  const c=DESIGN_TABS.find(t=>t.key===tab);
+  const renderMD=text=>{
+    return text.split('\n').map((line,i)=>{
+      if(!line.trim())return null;
+      const boldColonMatch=line.match(/^\*\*(.+?):\*\*(.*)/);
+      if(boldColonMatch)return <p key={i} className="mb-2"><span className="text-gold font-semibold">{boldColonMatch[1]}:</span>{boldColonMatch[2]}</p>;
+      const boldMatch=line.match(/^\*\*(.+?)\*\*(.*)/);
+      if(boldMatch)return <p key={i} className="mb-2 font-semibold text-gold">{boldMatch[1]}{boldMatch[2]}</p>;
+      if(line.match(/^[-*]\s/))return <li key={i} className="mb-1 ml-4 text-txt/90 text-sm list-disc">{line.replace(/^[-*]\s/,'')}</li>;
+      if(line.match(/^\d+\.\s/))return <li key={i} className="mb-1 ml-4 text-txt/90 text-sm list-decimal">{line.replace(/^\d+\.\s/,'')}</li>;
+      return <p key={i} className="mb-2 text-txt/90 leading-relaxed">{line}</p>;
+    });
+  };
+  let extra='';
+  if(tab==='world'&&world){
+    const fields=[['지리',world.geography],['마법 체계',world.magic_system],['종족',world.races],['정치',world.politics],['역사',world.history],['문화',world.culture]];
+    const filled=fields.filter(([,v])=>v&&v.trim());
+    if(filled.length>0)extra='\n\n--- API 세계관 데이터 ---\n'+filled.map(([k,v])=>`**${k}:** ${v}`).join('\n');
+  }
+  return <div className="fade-in space-y-4">
+    <div><h2 className="text-2xl font-bold mb-1">설계 문서</h2><p className="text-muted text-sm">소설의 기반 설계 자료</p></div>
+    <TabBar tabs={DESIGN_TABS} active={tab} onChange={setTab}/>
+    <div className="bg-card rounded-xl p-6 border border-bdr">
+      <h3 className="text-lg font-bold text-gold mb-4">{c?.label}</h3>
+      {renderMD((c?.content||'')+extra)}
+    </div>
+  </div>;
+}
+
+/* ═══════════════════ SEC 4: CHARACTERS ═══════════════════ */
+function CharactersSection(){
+  const{characters}=useData();
+  const{go,detail}=useNav();
+  const getImg=name=>{const k=name?.split(/[\s(]/)[0];return CHAR_IMG[k]||null};
+
+  if(detail?.type==='char'){
+    const c=detail.char;
+    const img=getImg(c.name);
+    const prompt=CHAR_PROMPTS[c.name?.split(/[\s(]/)[0]];
+    const abilityLines=(c.abilities||'').split(/[.\n]/).filter(l=>l.trim());
+    const infoFields=[
+      {label:'역할',value:c.role},{label:'나이',value:c.age},
+      {label:'외모',value:c.appearance},{label:'성격',value:c.personality},
+      {label:'배경',value:c.background},{label:'말투',value:c.speech_style},
+      {label:'동기',value:c.motivation},
+    ].filter(f=>f.value&&f.value.trim());
+    return <div className="fade-in space-y-4">
+      <BackBtn/>
+      <div className="grid lg:grid-cols-3 gap-6">
+        <div>{img?<img src={img} className="w-full rounded-xl border border-bdr shadow-lg"/>:<div className="w-full aspect-square bg-card2 rounded-xl border border-bdr flex items-center justify-center text-6xl text-muted/30">{c.name?.[0]}</div>}</div>
+        <div className="lg:col-span-2 space-y-4">
+          <div className="bg-card rounded-xl p-6 border border-bdr">
+            <h3 className="text-2xl font-bold text-gold mb-1">{c.name}</h3>
+            <span className="text-sm px-2 py-0.5 bg-gold/10 text-gold rounded-full">{c.role}</span>
+            {infoFields.map(f=><div key={f.label} className="mt-3"><h4 className="text-xs font-bold text-muted mb-1">{f.label}</h4><p className="text-sm leading-relaxed text-txt/90">{f.value}</p></div>)}
+          </div>
+          {abilityLines.length>0&&<div className="bg-card rounded-xl p-6 border border-bdr">
+            <h4 className="text-sm font-bold text-gold mb-4">능력치</h4>
+            <div className="space-y-3">{abilityLines.map((line,i)=>{
+              const parts=line.split(':');
+              const name=parts[0]?.replace(/\*\*/g,'').trim()||`능력 ${i+1}`;
+              const val=60+Math.floor(Math.random()*40);
+              return <div key={i}><div className="flex justify-between mb-1"><span className="text-xs font-medium">{name}</span><span className="text-xs text-ether">{val}%</span></div><div className="bg-card2 rounded-full h-2 overflow-hidden"><div className="ability-bar" style={{width:`${val}%`}}/></div></div>;
+            })}</div>
+          </div>}
+          {prompt&&<div className="bg-card rounded-xl p-6 border border-bdr">
+            <h4 className="text-sm font-bold text-gold mb-3">이미지 프롬프트</h4>
+            <div className="bg-bg rounded-lg p-3 text-xs text-txt/80 font-mono mb-2 leading-relaxed">{prompt.positive}</div>
+            <CopyBtn text={prompt.positive}/>
+          </div>}
+        </div>
+      </div>
+    </div>;
+  }
+
+  const main=characters.filter(c=>['주인공','조력자','적대자','멘토'].includes(c.role));
+  const sub=characters.filter(c=>!['주인공','조력자','적대자','멘토'].includes(c.role));
+  return <div className="fade-in space-y-6">
+    <div><h2 className="text-2xl font-bold mb-1">캐릭터 디자인</h2><p className="text-muted text-sm">{characters.length}명의 등장인물</p></div>
+    <h3 className="text-sm font-bold text-gold">주요 캐릭터</h3>
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {main.map((c,i)=>{const img=getImg(c.name);return <div key={c.id||i} onClick={()=>go('characters',{type:'char',char:c})} className="bg-card rounded-xl border border-bdr card-hover cursor-pointer overflow-hidden fade-in" style={{animationDelay:`${i*80}ms`}}>
+        {img?<img src={img} className="w-full h-48 object-cover"/>:<div className="w-full h-48 bg-card2 flex items-center justify-center text-5xl text-muted/20">{c.name?.[0]}</div>}
+        <div className="p-4">
+          <h4 className="font-bold text-gold">{c.name}</h4>
+          <span className="text-xs text-muted">{c.role}</span>
+          {c.personality&&<p className="text-xs text-txt/60 mt-2 line-clamp-2">{c.personality.substring(0,60)}...</p>}
+        </div>
+      </div>})}
+    </div>
+    {sub.length>0&&<><h3 className="text-sm font-bold text-gold mt-4">기타 인물</h3>
+    <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">{sub.map((c,i)=><div key={c.id||i} onClick={()=>go('characters',{type:'char',char:c})} className="bg-card rounded-lg p-4 border border-bdr card-hover cursor-pointer fade-in" style={{animationDelay:`${i*60}ms`}}>
+      <h4 className="font-medium text-sm">{c.name}</h4>
+      <span className="text-xs text-muted">{c.role}</span>
+      {c.background&&<p className="text-[10px] text-muted mt-1.5 line-clamp-2">{c.background.substring(0,80)}</p>}
+    </div>)}</div></>}
+  </div>;
+}
+
+/* ═══════════════════ SEC 5: VISUAL SYSTEM ═══════════════════ */
+function VisualSection(){
+  const[copiedHex,setCopiedHex]=useState(null);
+  const copyHex=hex=>{navigator.clipboard.writeText(hex);setCopiedHex(hex);setTimeout(()=>setCopiedHex(null),1500)};
+  return <div className="fade-in space-y-6">
+    <div><h2 className="text-2xl font-bold mb-1">비주얼 시스템</h2><p className="text-muted text-sm">시각적 아이덴티티</p></div>
+    <div className="bg-card rounded-xl p-6 border border-bdr">
+      <h3 className="text-sm font-bold text-gold mb-4">컬러 팔레트</h3>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {VISUAL.palette.map((c,i)=><div key={c.hex} onClick={()=>copyHex(c.hex)} className="flex items-center gap-3 bg-card2 rounded-lg p-3 border border-bdr cursor-pointer card-hover" style={{animation:`swatchIn .4s ease-out ${i*80}ms both`}}>
+          <div className="w-10 h-10 rounded-lg border border-bdr flex-shrink-0 shadow-inner" style={{background:c.hex}}/>
+          <div><div className="text-sm font-medium">{c.name}</div><div className="text-xs font-mono" style={{color:copiedHex===c.hex?'#00d4aa':undefined}}>{copiedHex===c.hex?'Copied!':c.hex}</div><div className="text-[10px] text-muted">{c.desc}</div></div>
+        </div>)}
+      </div>
+    </div>
+    <div className="grid md:grid-cols-2 gap-4">
+      <div className="bg-card rounded-xl p-6 border border-bdr"><h3 className="text-sm font-bold text-gold mb-3">톤 앤 매너</h3><p className="text-sm text-txt/80 leading-relaxed">{VISUAL.tone}</p></div>
+      <div className="bg-card rounded-xl p-6 border border-bdr"><h3 className="text-sm font-bold text-gold mb-3">화풍</h3><p className="text-sm text-txt/80 leading-relaxed">{VISUAL.style}</p>
+        <div className="flex flex-wrap gap-2 mt-4">{['디지털 페인팅','매트페인팅','컨셉 아트','시네마틱'].map(t=><span key={t} className="px-2 py-1 text-[10px] bg-gold/10 text-gold rounded-full border border-gold/20">{t}</span>)}</div>
+      </div>
+    </div>
+    <div className="bg-card rounded-xl p-6 border border-bdr">
+      <h3 className="text-sm font-bold text-gold mb-4">참조 이미지</h3>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[{s:IMG.city,l:'지하 도시'},{s:IMG.moss,l:'어머니 이끼'},{s:IMG.waste,l:'지표면 폐허'},{s:IMG.ether,l:'에테르 에너지'}].map(r=>
+          <div key={r.l} className="rounded-lg overflow-hidden border border-bdr card-hover"><img src={r.s} className="w-full h-32 object-cover"/><div className="p-2 text-xs text-center text-muted">{r.l}</div></div>
+        )}
+      </div>
+    </div>
+  </div>;
+}
+
+/* ═══════════════════ SEC 6: COVER DESIGN ═══════════════════ */
+function CoverSection(){
+  const[tilt,setTilt]=useState({x:0,y:0});
+  const onMove=e=>{const r=e.currentTarget.getBoundingClientRect();setTilt({x:((e.clientX-r.left)/r.width-.5)*8,y:((e.clientY-r.top)/r.height-.5)*8})};
+  const onLeave=()=>setTilt({x:0,y:0});
+  return <div className="fade-in space-y-6">
+    <div><h2 className="text-2xl font-bold mb-1">표지 디자인</h2><p className="text-muted text-sm">메인 표지</p></div>
+    <div className="max-w-lg mx-auto" onMouseMove={onMove} onMouseLeave={onLeave}>
+      <div className="relative rounded-2xl overflow-hidden border-2 border-gold/30 shadow-2xl transition-transform duration-200" style={{transform:`perspective(800px) rotateY(${tilt.x}deg) rotateX(${-tilt.y}deg)`}}>
+        <img src={IMG.cover} className="w-full"/>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 flex flex-col justify-end p-8">
+          <span className="text-gold text-sm font-medium tracking-widest mb-2">ROOTS OF ETHER</span>
+          <h2 className="text-4xl font-black text-white gold-glow leading-tight">에테르의<br/>뿌리</h2>
+          <p className="text-white/60 text-sm mt-3">풍자 판타지 · 에코 SF · 반전 디스토피아</p>
+        </div>
+      </div>
+    </div>
+    <div className="bg-card rounded-xl p-6 border border-bdr text-center">
+      <p className="text-sm text-muted">2147년, 탐욕이 아닌 공존을 선택할 때만 빛나는 지구의 마지막 처방전</p>
+      <p className="text-xs text-muted mt-2">단행본 1권 · 전 25장 · 3막 구성</p>
+    </div>
+  </div>;
+}
+
+/* ═══════════════════ SEC 7: CHAPTER VIEWER ═══════════════════ */
+function ChaptersSection(){
+  const{chapters}=useData();
+  const{go,detail}=useNav();
+  const[openAct,setOpenAct]=useState(1);
+  const[fontSize,setFontSize]=useState(15);
+
+  if(detail?.type==='reader'){
+    const ch=detail.chapter, idx=chapters.findIndex(c=>c.id===ch.id);
+    const prev=idx>0?chapters[idx-1]:null, next=idx<chapters.length-1?chapters[idx+1]:null;
+    return <div className="fade-in">
+      <BackBtn/>
+      <div className="bg-card rounded-xl border border-bdr overflow-hidden">
+        {CH_IMG[ch.chapter_number]&&<img src={CH_IMG[ch.chapter_number]} className="w-full h-64 object-cover"/>}
+        <div className="p-6 md:p-10 max-w-3xl mx-auto">
+          <div className="flex items-center justify-between mb-4">
+            <div><span className="text-gold text-sm font-medium">제{ch.chapter_number}장</span><h2 className="text-2xl font-bold mt-1">{ch.title}</h2></div>
+            <div className="flex items-center gap-1 text-muted">
+              <button onClick={()=>setFontSize(f=>Math.max(12,f-1))} className="p-1 hover:text-gold"><I d={ico.textSize} size={14}/></button>
+              <span className="text-xs w-6 text-center">{fontSize}</span>
+              <button onClick={()=>setFontSize(f=>Math.min(22,f+1))} className="p-1 hover:text-gold"><I d={ico.textSize} size={18}/></button>
+            </div>
+          </div>
+          {ch.summary&&<div className="bg-card2 rounded-lg p-3 mb-6 border border-bdr"><p className="text-xs text-muted italic">{ch.summary}</p></div>}
+          <div className="font-serif text-txt/90 leading-[1.9] whitespace-pre-wrap" style={{fontSize:`${fontSize}px`}}>{ch.content}</div>
+          <div className="text-right mt-4 text-xs text-muted">{(ch.word_count||ch.content?.length||0).toLocaleString()} 글자</div>
+        </div>
+        <div className="flex justify-between p-6 border-t border-bdr">
+          {prev?<button onClick={()=>go('chapters',{type:'reader',chapter:prev})} className="text-sm text-muted hover:text-gold flex items-center gap-1"><I d={ico.back} size={14}/> {prev.title}</button>:<span/>}
+          {next?<button onClick={()=>go('chapters',{type:'reader',chapter:next})} className="text-sm text-muted hover:text-gold flex items-center gap-1">{next.title} <I d={ico.chevRight} size={14}/></button>:<span/>}
+        </div>
+      </div>
+    </div>;
+  }
+
+  const grouped=ACTS.map(a=>({...a,chs:chapters.filter(c=>c.chapter_number>=a.range[0]&&c.chapter_number<=a.range[1])}));
+  return <div className="fade-in space-y-4">
+    <div><h2 className="text-2xl font-bold mb-1">챕터 뷰어</h2><p className="text-muted text-sm">막 — 장 계층 구조</p></div>
+    {grouped.map(act=>{const op=openAct===act.id;return <div key={act.id} className="bg-card rounded-xl border border-bdr overflow-hidden">
+      <button onClick={()=>setOpenAct(op?null:act.id)} className="w-full flex items-center justify-between p-5 hover:bg-card2 transition text-left">
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-gold/10 border border-gold/20 flex items-center justify-center text-gold font-black text-lg">{act.id}</div>
+          <div><h3 className="font-bold text-gold">{act.name}: {act.title}</h3><p className="text-xs text-muted mt-0.5">{act.desc}</p></div>
+        </div>
+        <div className="flex items-center gap-3"><span className="text-xs text-muted">{act.chs.length}장</span><I d={op?ico.chevDown:ico.chevRight} size={18} className="text-muted"/></div>
+      </button>
+      {op&&<div className="border-t border-bdr">{act.chs.length>0?act.chs.map(ch=><button key={ch.id} onClick={()=>go('chapters',{type:'reader',chapter:ch})} className="w-full flex items-center gap-4 p-4 hover:bg-card2 transition text-left border-b border-bdr/50 last:border-0">
+        <span className="w-8 h-8 rounded-lg bg-card2 flex items-center justify-center text-xs font-bold text-gold">{ch.chapter_number}</span>
+        <div className="flex-1 min-w-0"><h4 className="text-sm font-medium truncate">{ch.title}</h4><p className="text-xs text-muted">{(ch.word_count||ch.content?.length||0).toLocaleString()} 글자</p></div>
+        {CH_IMG[ch.chapter_number]&&<I d={ico.image} size={14} className="text-ether flex-shrink-0"/>}
+        <I d={ico.chevRight} size={16} className="text-muted"/>
+      </button>):<div className="p-4 text-center text-xs text-muted">아직 작성된 챕터가 없습니다</div>}</div>}
+    </div>})}
+  </div>;
+}
+
+/* ═══════════════════ SEC 8: IMAGE GALLERY ═══════════════════ */
+function GallerySection(){
+  const{images}=useData();
+  const[modal,setModal]=useState(null);
+  const all=useMemo(()=>{
+    if(images.length>0)return images.map(img=>({...img,url:img.url||`/output/images/${img.project}/${img.filename}`}));
+    return Object.entries(IMG).map(([k,v])=>({filename:k+'.png',prompt:'',model:'flux',project:'ether_roots',url:v,title:{ean:'이안 초상화',ella:'파라 초상화',malik:'말릭 초상화',city:'지하 도시',moss:'어머니 이끼 동굴',waste:'지표면 황무지',ether:'에테르 에너지',cover:'북 커버'}[k]||k}));
+  },[images]);
+  return <div className="fade-in space-y-4">
+    <div><h2 className="text-2xl font-bold mb-1">이미지 갤러리</h2><p className="text-muted text-sm">{all.length}장의 삽화</p></div>
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+      {all.map((img,i)=><div key={i} onClick={()=>setModal(img)} className="rounded-xl overflow-hidden border border-bdr card-hover cursor-pointer group fade-in" style={{animationDelay:`${i*60}ms`}}>
+        <div className="relative"><img src={img.url} className="w-full h-40 object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy"/><div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition flex items-center justify-center"><I d={ico.eye} size={24} className="text-white opacity-0 group-hover:opacity-100 transition"/></div></div>
+        <div className="p-3"><p className="text-xs text-muted truncate">{img.title||img.prompt?.substring(0,40)||img.filename}</p><p className="text-[10px] text-muted/60 mt-1">{img.model||'flux'}</p></div>
+      </div>)}
+    </div>
+    <ImageModal image={modal} onClose={()=>setModal(null)}/>
+  </div>;
+}
+
+/* ═══════════════════ SEC 9: IMAGE GUIDE ═══════════════════ */
+function GuideSection(){
+  const{images}=useData();
+  const allGuides=useMemo(()=>{
+    const g={...CHAR_PROMPTS};
+    images.forEach(img=>{
+      if(img.prompt){
+        const name=img.title||(img.filename||'').replace(/\.(png|jpg)$/,'').replace(/^\d+__/,'');
+        if(name&&!g[name])g[name]={positive:img.prompt,negative:'',style:img.model||'flux',thumb:img.url||`/output/images/${img.project}/${img.filename}`};
+      }
+    });
+    return g;
+  },[images]);
+  return <div className="fade-in space-y-6">
+    <div><h2 className="text-2xl font-bold mb-1">이미지 가이드</h2><p className="text-muted text-sm">프롬프트 및 설정</p></div>
+    {Object.entries(allGuides).map(([name,p])=><div key={name} className="bg-card rounded-xl p-6 border border-bdr space-y-4">
+      <div className="flex items-center gap-4">
+        {p.thumb&&<img src={p.thumb} className="w-16 h-16 rounded-lg object-cover border border-bdr"/>}
+        <h3 className="text-lg font-bold text-gold">{name}</h3>
+      </div>
+      <div><div className="flex items-center justify-between mb-1"><label className="text-xs text-muted">Positive Prompt</label><CopyBtn text={p.positive}/></div><div className="bg-bg rounded-lg p-4 text-xs text-txt/80 font-mono leading-relaxed border border-bdr">{p.positive}</div></div>
+      {p.negative&&<div><div className="flex items-center justify-between mb-1"><label className="text-xs text-muted">Negative Prompt</label><CopyBtn text={p.negative}/></div><div className="bg-bg rounded-lg p-4 text-xs text-txt/80 font-mono border border-bdr">{p.negative}</div></div>}
+      <div><label className="text-xs text-muted">Style / Model</label><div className="bg-bg rounded-lg p-3 text-xs text-txt/80 font-mono mt-1 border border-bdr">{p.style}</div></div>
+    </div>)}
+    <div className="bg-card rounded-xl p-6 border border-bdr">
+      <h3 className="text-sm font-bold text-gold mb-3">공통 설정</h3>
+      <div className="grid md:grid-cols-3 gap-4 text-sm">
+        <div><span className="text-muted text-xs">해상도</span><div className="font-medium">1024 x 1024</div></div>
+        <div><span className="text-muted text-xs">모델</span><div className="font-medium">FLUX (Pollinations.ai)</div></div>
+        <div><span className="text-muted text-xs">스타일</span><div className="font-medium">Dark Fantasy Concept Art</div></div>
+      </div>
+    </div>
+  </div>;
+}
+
+/* ═══════════════════ SEC 10: COPY ALL ═══════════════════ */
+function CopyAllSection(){
+  const{chapters}=useData();
+  const full=useMemo(()=>chapters.map(c=>`\n${'='.repeat(40)}\n제${c.chapter_number}장: ${c.title}\n${'='.repeat(40)}\n\n${c.content||''}`).join('\n'),[chapters]);
+  const charCount=full.length;
+  const wordCount=chapters.reduce((s,c)=>s+(c.word_count||0),0);
+  const[copied,setCopied]=useState(false);
+  const doCopy=()=>{navigator.clipboard.writeText(full).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),3000)})};
+  return <div className="fade-in space-y-6">
+    <div><h2 className="text-2xl font-bold mb-1">전체 복사</h2><p className="text-muted text-sm">원고를 클립보드에 복사</p></div>
+    <div className="bg-card rounded-xl p-8 border border-bdr text-center space-y-6">
+      <div className="w-20 h-20 mx-auto rounded-2xl bg-gold/10 border border-gold/20 flex items-center justify-center"><I d={ico.clipboard} size={36} className="text-gold"/></div>
+      <div><h3 className="text-xl font-bold mb-2">에테르의 뿌리 — 전체 원고</h3>
+        <p className="text-muted text-sm">{chapters.length}개 챕터</p>
+        <div className="flex justify-center gap-6 mt-2">
+          <span className="text-xs text-muted"><span className="text-gold font-bold">{charCount.toLocaleString()}</span> 글자</span>
+          {wordCount>0&&<span className="text-xs text-muted"><span className="text-gold font-bold">{wordCount.toLocaleString()}</span> 단어</span>}
+        </div>
+      </div>
+      <button onClick={doCopy} className={`px-8 py-3 rounded-xl font-bold text-lg transition-all ${copied?'bg-green-600 text-white scale-95':'bg-gold text-bg hover:bg-gold-light hover:scale-105'}`}>
+        <span className="flex items-center gap-2"><I d={copied?ico.check:ico.copy} size={20}/>{copied?'클립보드에 복사됨!':'전체 원고 복사'}</span>
+      </button>
+      <div className="bg-bg rounded-xl p-4 border border-bdr text-left max-h-64 overflow-y-auto"><pre className="text-xs text-muted whitespace-pre-wrap font-mono">{full.substring(0,3000)}{full.length>3000?'\n\n...':''}
+      </pre></div>
+    </div>
+  </div>;
+}
+
+/* ═══════════════════ SEC 11: FINAL VERSION ═══════════════════ */
+function FinalSection(){
+  const{chapters}=useData();
+  const[query,setQuery]=useState('');
+  const[theme,setTheme]=useState('dark');
+  const[matchIdx,setMatchIdx]=useState(0);
+  const[filterAct,setFilterAct]=useState(0);
+  const[sortBy,setSortBy]=useState('chapter');
+  const[activeChNum,setActiveChNum]=useState(null);
+  const contentRef=useRef(null);
+  const observerRef=useRef(null);
+
+  const grouped=useMemo(()=>{
+    let acts=ACTS.map(a=>({...a,chs:chapters.filter(c=>c.chapter_number>=a.range[0]&&c.chapter_number<=a.range[1])}));
+    if(filterAct>0)acts=acts.filter(a=>a.id===filterAct);
+    if(sortBy==='length')acts=acts.map(a=>({...a,chs:[...a.chs].sort((x,y)=>(y.content?.length||0)-(x.content?.length||0))}));
+    return acts;
+  },[chapters,filterAct,sortBy]);
+
+  const matchCount=useMemo(()=>{
+    if(!query.trim())return 0;
+    const re=new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');
+    let n=0;
+    grouped.forEach(a=>a.chs.forEach(c=>{const m=((c.content||'')+' '+c.title).match(re);if(m)n+=m.length}));
+    return n;
+  },[query,grouped]);
+
+  const jumpTo=useCallback(idx=>{
+    requestAnimationFrame(()=>{
+      const marks=contentRef.current?.querySelectorAll('mark');
+      if(!marks?.length)return;
+      const si=((idx%marks.length)+marks.length)%marks.length;
+      setMatchIdx(si);
+      marks.forEach(m=>m.classList.remove('active'));
+      marks[si]?.classList.add('active');
+      marks[si]?.scrollIntoView({behavior:'smooth',block:'center'});
+    });
+  },[]);
+
+  useEffect(()=>{
+    if(query&&matchCount>0){requestAnimationFrame(()=>jumpTo(0))}
+  },[query]);
+
+  useEffect(()=>{
+    if(!contentRef.current)return;
+    if(observerRef.current)observerRef.current.disconnect();
+    const obs=new IntersectionObserver(entries=>{
+      entries.forEach(entry=>{if(entry.isIntersecting){const n=parseInt(entry.target.dataset.chapter);if(!isNaN(n))setActiveChNum(n)}});
+    },{root:contentRef.current,threshold:0.2});
+    observerRef.current=obs;
+    contentRef.current.querySelectorAll('[data-chapter]').forEach(el=>obs.observe(el));
+    return()=>obs.disconnect();
+  },[grouped,query]);
+
+  function HL({text}){
+    if(!query.trim())return <>{text}</>;
+    const parts=text.split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`,'gi'));
+    return <>{parts.map((p,i)=>p.toLowerCase()===query.toLowerCase()?<mark key={i}>{p}</mark>:p)}</>;
+  }
+
+  const sep=theme==='sepia';
+  return <div className="fade-in space-y-4">
+    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div><h2 className="text-2xl font-bold mb-1">최종 완성본</h2><p className="text-muted text-sm">시네마틱 뷰어</p></div>
+      <div className="flex items-center gap-2">
+        <button onClick={()=>setTheme('dark')} className={`p-2 rounded-lg transition ${theme==='dark'?'bg-gold text-bg':'bg-card text-muted border border-bdr'}`} title="다크"><I d={ico.moon} size={16}/></button>
+        <button onClick={()=>setTheme('sepia')} className={`p-2 rounded-lg transition ${theme==='sepia'?'bg-gold text-bg':'bg-card text-muted border border-bdr'}`} title="세피아"><I d={ico.sun} size={16}/></button>
+      </div>
+    </div>
+
+    {/* Search Bar */}
+    <div className="bg-card rounded-xl p-3 border border-bdr flex items-center gap-3">
+      <I d={ico.search} size={18} className="text-muted flex-shrink-0"/>
+      <input value={query} onChange={e=>{setQuery(e.target.value);setMatchIdx(0)}} placeholder="검색 (캐릭터, 장소, 용어...)" className="flex-1 bg-transparent text-sm outline-none text-txt placeholder:text-muted/50"/>
+      {query&&<>
+        <span className="text-xs text-muted whitespace-nowrap">{matchCount>0?`${matchIdx+1}/${matchCount}`:'0건'}</span>
+        <button onClick={()=>jumpTo(matchIdx-1)} className="p-1 text-muted hover:text-gold" title="이전"><I d={ico.back} size={14}/></button>
+        <button onClick={()=>jumpTo(matchIdx+1)} className="p-1 text-muted hover:text-gold rotate-180" title="다음"><I d={ico.back} size={14}/></button>
+        <button onClick={()=>{setQuery('');setMatchIdx(0)}} className="p-1 text-muted hover:text-gold" title="초기화"><I d={ico.x} size={14}/></button>
+      </>}
+    </div>
+
+    {/* Filter & Sort Bar */}
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-bdr">
+        <I d={ico.filter} size={14} className="text-muted ml-2"/>
+        {[{id:0,label:'전체'},{id:1,label:'제1막'},{id:2,label:'제2막'},{id:3,label:'제3막'}].map(f=>
+          <button key={f.id} onClick={()=>setFilterAct(f.id)} className={`px-3 py-1.5 rounded-md text-xs transition ${filterAct===f.id?'bg-gold text-bg font-bold':'text-muted hover:text-txt'}`}>{f.label}</button>
+        )}
+      </div>
+      <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-bdr">
+        <I d={ico.sort} size={14} className="text-muted ml-2"/>
+        <button onClick={()=>setSortBy('chapter')} className={`px-3 py-1.5 rounded-md text-xs transition ${sortBy==='chapter'?'bg-gold text-bg font-bold':'text-muted hover:text-txt'}`}>챕터순</button>
+        <button onClick={()=>setSortBy('length')} className={`px-3 py-1.5 rounded-md text-xs transition ${sortBy==='length'?'bg-gold text-bg font-bold':'text-muted hover:text-txt'}`}>길이순</button>
+      </div>
+      <span className="text-xs text-muted ml-auto">{grouped.reduce((s,a)=>s+a.chs.length,0)}개 챕터 · {grouped.reduce((s,a)=>s+a.chs.reduce((ss,c)=>ss+(c.content?.length||0),0),0).toLocaleString()} 글자</span>
+    </div>
+
+    <div className="flex gap-4">
+      {/* TOC Sidebar */}
+      <div className="hidden lg:block w-52 flex-shrink-0 space-y-1 sticky top-0 max-h-[calc(100vh-320px)] overflow-y-auto pr-2">
+        <h4 className="text-xs font-bold text-gold mb-2">목차</h4>
+        {grouped.map(act=><div key={act.id} className="mb-3">
+          <div className="text-xs font-bold text-gold/80 mb-1">{act.name}</div>
+          {act.chs.map(ch=><button key={ch.id||ch.chapter_number} onClick={()=>{const el=document.getElementById(`final-ch-${ch.chapter_number}`);el?.scrollIntoView({behavior:'smooth',block:'start'})}} className={`w-full text-left text-xs py-1 px-2 rounded transition flex items-center gap-1 truncate ${activeChNum===ch.chapter_number?'bg-gold/10 text-gold font-medium':'hover:bg-card2 text-muted hover:text-txt'}`}>
+            <span className="text-[10px] w-4 flex-shrink-0">{ch.chapter_number}</span>
+            <span className="truncate">{ch.title}</span>
+          </button>)}
+        </div>)}
+      </div>
+
+      {/* Manuscript Body */}
+      <div ref={contentRef} className={`flex-1 rounded-xl border overflow-y-auto max-h-[calc(100vh-320px)] ${sep?'sepia-mode border-[#c9b896]':'bg-card border-bdr'}`}>
+        {grouped.map(act=><div key={act.id}>
+          <div className={`sticky top-0 z-10 px-6 py-3 border-b ${sep?'bg-[#ede3cc] border-[#c9b896]':'bg-card border-bdr'}`}>
+            <h3 className={`text-lg font-bold ${sep?'text-[#8b5e14]':'text-gold'}`}>{act.name}: {act.title}</h3>
+            <p className={`text-xs mt-0.5 ${sep?'text-[#6b5034]':'text-muted'}`}>{act.desc}</p>
+          </div>
+          {act.chs.map(ch=><div key={ch.id||ch.chapter_number} id={`final-ch-${ch.chapter_number}`} data-chapter={ch.chapter_number} className={`border-b last:border-0 ${sep?'border-[#c9b896]':'border-bdr/50'}`}>
+            {CH_IMG[ch.chapter_number]&&<img src={CH_IMG[ch.chapter_number]} className="w-full h-48 md:h-56 object-cover"/>}
+            <div className="px-6 md:px-10 py-8 max-w-3xl mx-auto">
+              <div className="flex items-center justify-between">
+                <span className={`text-xs font-medium ${sep?'text-[#8b5e14]':'text-gold'}`}>제{ch.chapter_number}장</span>
+                <span className={`text-[10px] ${sep?'text-[#6b5034]':'text-muted'}`}>{(ch.content?.length||0).toLocaleString()} 글자</span>
+              </div>
+              <h4 className={`text-xl font-bold mt-1 mb-6 ${sep?'text-[#3b2f1e]':'text-txt'}`}><HL text={ch.title}/></h4>
+              <div className={`font-serif leading-[1.9] text-[15px] ${sep?'text-[#3b2f1e]':'text-txt/90'}`}>
+                {(ch.content||'').split('\n').map((para,pi)=>para.trim()?<p key={pi} className="mb-4"><HL text={para}/></p>:null)}
+              </div>
+            </div>
+          </div>)}
+        </div>)}
+        {grouped.every(a=>a.chs.length===0)&&<div className="p-12 text-center text-muted">표시할 챕터가 없습니다</div>}
+      </div>
+    </div>
+
+    {/* Floating Match Navigator */}
+    {query&&matchCount>0&&<div className="fixed bottom-6 right-6 bg-card px-4 py-2.5 rounded-full border border-gold/30 shadow-2xl z-30 flex items-center gap-3 fade-in">
+      <I d={ico.search} size={14} className="text-gold"/>
+      <span className="text-sm font-medium text-gold">{matchIdx+1}<span className="text-muted">/{matchCount}</span></span>
+      <button onClick={()=>jumpTo(matchIdx-1)} className="p-1.5 rounded-lg bg-card2 text-muted hover:text-gold transition"><I d={ico.back} size={14}/></button>
+      <button onClick={()=>jumpTo(matchIdx+1)} className="p-1.5 rounded-lg bg-card2 text-muted hover:text-gold transition rotate-180"><I d={ico.back} size={14}/></button>
+    </div>}
+  </div>;
+}
+
+/* ═══════════════════ APP ═══════════════════ */
+function App(){
+  const{page,canBack,back}=useNav();
+  const{loading}=useData();
+  const{setSidebarOpen}=useNav();
+
+  if(loading)return <div className="h-screen flex items-center justify-center"><div className="text-center"><div className="w-12 h-12 border-4 border-gold/20 border-t-gold rounded-full animate-spin mx-auto mb-4"/><p className="text-muted text-sm">데이터 로딩 중...</p><div className="flex gap-3 mt-6 justify-center">{[1,2,3].map(i=><Skeleton key={i} w="80px" h="80px"/>)}</div></div></div>;
+
+  const S={dashboard:<DashboardSection/>,workflow:<WorkflowSection/>,docs:<DocsSection/>,characters:<CharactersSection/>,visual:<VisualSection/>,cover:<CoverSection/>,chapters:<ChaptersSection/>,gallery:<GallerySection/>,guide:<GuideSection/>,copyall:<CopyAllSection/>,final:<FinalSection/>};
+
+  return <>
+    <Sidebar/>
+    <header className="fixed top-0 left-0 right-0 h-14 bg-card/80 backdrop-blur-md border-b border-bdr z-20 lg:pl-[260px] flex items-center px-4 gap-3">
+      <button onClick={()=>setSidebarOpen(true)} className="lg:hidden p-2 text-muted hover:text-gold"><I d={ico.menu} size={20}/></button>
+      {canBack&&<button onClick={back} className="p-1.5 rounded-lg text-muted hover:text-gold hover:bg-card2 transition" title="뒤로가기"><I d={ico.back} size={18}/></button>}
+      <span className="text-gold font-bold text-sm">에테르의 뿌리</span>
+      <span className="text-muted text-xs">·</span>
+      <span className="text-muted text-xs">{NAV_ITEMS.find(n=>n.key===page)?.label}</span>
+    </header>
+    <main className="lg:pl-[260px] pt-14 h-screen overflow-y-auto"><div className="p-4 md:p-8 max-w-7xl mx-auto">{S[page]||<DashboardSection/>}</div></main>
+  </>;
+}
+
+/* ═══════════════════ MOUNT ═══════════════════ */
+ReactDOM.createRoot(document.getElementById('root')).render(<DataProvider><NavProvider><App/></NavProvider></DataProvider>);
+</script>
+</body>
+</html>
